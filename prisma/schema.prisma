@@ -1,0 +1,85 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Alert {
+  id                String   @id
+  name              String   @unique
+  query             String
+  subreddits        String   // JSON array stored as string
+  isAllSubreddits   Boolean
+  timeRange         String
+  frequency         String   // 'hourly' | 'daily' | 'weekly'
+  deliveryChannels  String   // JSON array stored as string
+  deliveryEmail     String?
+  deliveryWebhookUrl String?
+  status            String   // 'active' | 'paused'
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  nextRunAt         DateTime?
+  lastDeliveredAt   DateTime?
+  lastRunStatus     String?  // 'success' | 'error'
+  lastRunError      String?
+
+  deliveryLogs      DeliveryLog[]
+  notifications     Notification[]
+  webhookSecret     WebhookSecret?
+
+  @@index([status, nextRunAt])
+}
+
+model DeliveryLog {
+  id              String   @id
+  alertId         String
+  channel         String   // 'email' | 'in-app' | 'webhook'
+  status          String   // 'pending' | 'sent' | 'failed' | 'retrying'
+  timestamp       DateTime @default(now())
+  attemptNumber   Int      @default(1)
+  maxAttempts     Int      @default(5)
+  nextRetryAt     DateTime?
+  httpStatusCode  Int?
+  smtpError       String?
+  errorMessage    String?
+  payload         String   // JSON stringified
+  webhookUrl      String?
+  hmacSignature   String?
+
+  alert           Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+
+  @@index([alertId])
+  @@index([status, nextRetryAt])
+}
+
+model Notification {
+  id        String   @id
+  alertId   String
+  alertName String
+  message   String
+  timestamp DateTime @default(now())
+  isRead    Boolean  @default(false)
+  dataJson  String?  // JSON stringified data object
+
+  alert     Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+
+  @@index([alertId])
+  @@index([isRead, timestamp])
+}
+
+model WebhookSecret {
+  id        String   @id
+  alertId   String   @unique
+  secret    String
+  createdAt DateTime @default(now())
+  rotatedAt DateTime?
+
+  alert     Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+}
